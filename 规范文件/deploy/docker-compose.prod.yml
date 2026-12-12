@@ -1,4 +1,4 @@
-# 软件产品设计与全栈交付工作流 v1.4.1 — 生产编排模板 (STD-OPS-01 / STD-OPS-07)
+# 软件产品设计与全栈交付工作流 v1.4.2 — 生产编排模板 (STD-OPS-01 / STD-OPS-07)
 # 架构：Caddy（自动 HTTPS）→ App（最小权限 APP_DB_USER）→ Migrate（启动前迁移且失败即停）→ PostgreSQL 16（仅内网隔离）
 # 启动方式（统一维护单份 .env.production）：
 #   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build

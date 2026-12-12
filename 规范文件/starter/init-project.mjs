@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 软件产品设计与全栈交付工作流 v1.4.1 — 黄金技术栈全生命周期一键初始化脚手架脚本
+ * 软件产品设计与全栈交付工作流 v1.4.2 — 黄金技术栈全生命周期一键初始化脚手架脚本
  * 对应规则：STD-ARC-09、STD-GOV-05、STD-FE-07、STD-CODE-12、STD-SEC-05、STD-QA-13/14、STD-OPS-07/08
  *
  * 用法：
@@ -19,6 +19,7 @@ const specDir = path.resolve(scriptDir, '..')
 const FILE_MAPPINGS = [
   // Starter 配置、可运行前后端入口、Brand Theme Token 与黄金栈代码底座
   { src: path.join(scriptDir, 'templates', 'package.json.tpl'), dest: 'package.json' },
+  { src: path.join(scriptDir, 'templates', 'package-lock.json.tpl'), dest: 'package-lock.json' },
   { src: path.join(scriptDir, 'templates', 'tsconfig.json.tpl'), dest: 'tsconfig.json' },
   { src: path.join(scriptDir, 'templates', 'vite.config.ts.tpl'), dest: 'vite.config.ts' },
   { src: path.join(scriptDir, 'templates', 'eslint.config.mjs.tpl'), dest: 'eslint.config.mjs' },
@@ -137,27 +138,44 @@ function runSelfCheck() {
     missing.forEach((p) => console.error('   - ' + p))
     process.exit(1)
   }
+  const readTemplate = name => JSON.parse(fs.readFileSync(path.join(scriptDir, 'templates', name + '.tpl'), 'utf8'))
+  const pkg = readTemplate('package.json')
+  const lock = readTemplate('package-lock.json')
+  for (const field of ['dependencies', 'devDependencies', 'engines']) {
+    if (JSON.stringify(pkg[field]) !== JSON.stringify(lock.packages[''][field])) {
+      throw new Error('脚手架依赖锁与 package.json 不一致：' + field)
+    }
+  }
   const isoContract = fs.readFileSync(path.join(specDir, 'contracts', 'base-contract.schema.ts'), 'utf8')
   if (/(?:from|require\s*\()\s*['"](?:node:)?crypto['"]/.test(isoContract)) {
     console.error('❌ base-contract.schema.ts 禁止导入 node:crypto（须隔离至 fingerprint.server.ts）！')
     process.exit(1)
   }
   console.log(
-    `✅ init-project.mjs v1.4.1 self-check passed (${FILE_MAPPINGS.length} mapped + ${GENERATED_FILES.length} generated assets + S6 RBAC E2E example verified, isomorphic contract clean).`
+    `✅ init-project.mjs v1.4.2 self-check passed (${FILE_MAPPINGS.length} mapped + ${GENERATED_FILES.length} generated assets + S6 RBAC E2E example verified, isomorphic contract clean).`
   )
 }
 
 function runInit(targetDir, force) {
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  if (!(major === 24 || (major === 22 && minor >= 14))) {
+    throw new Error('新项目请使用 Node.js 22.14+（22 系列）或 24 LTS。尚未写入项目文件。')
+  }
   const absTarget = path.resolve(targetDir)
   if (!fs.existsSync(absTarget)) {
     fs.mkdirSync(absTarget, { recursive: true })
   }
 
+  // 重跑初始化时，已有项目的依赖及锁文件由项目自身维护。
+  const keepDependencies = !force && ['package.json', 'package-lock.json'].some(
+    name => fs.existsSync(path.join(absTarget, name))
+  )
   let created = 0
   let skipped = 0
   for (const m of FILE_MAPPINGS) {
     const destPath = path.join(absTarget, m.dest)
-    if (fs.existsSync(destPath) && !force) {
+    if ((keepDependencies && ['package.json', 'package-lock.json'].includes(m.dest)) ||
+        (fs.existsSync(destPath) && !force)) {
       skipped++
       continue
     }
@@ -193,10 +211,12 @@ function runInit(targetDir, force) {
   console.log(`✅ 全生命周期黄金栈项目底座初始化完成：目标=${absTarget}（新建/更新 ${created} 个文件，跳过已存在 ${skipped} 个文件）。`)
   console.log('下一步：')
   console.log('  1. 若尚未初始化 Git 仓库先运行 `git init`，并复制 .env.example 为 .env')
-  console.log('  2. npm install && npm run hooks:install')
+  console.log(keepDependencies
+    ? '  2. 保留已有项目依赖，按项目原有方式安装，再运行 npm run hooks:install'
+    : '  2. npm ci && npm run hooks:install')
   console.log('  3. npm run db:up && npm run db:migrate && npm run db:seed（db:up 已包含 --wait 健康等待）')
   console.log('  4. npm run index:build && npm run gates && npm run check && npm run build（注：gates 运行 Gate 1/2/4；S0 尚无 E2E 用例时 test:e2e:fresh 会安全跳过清库）')
-  console.log('  5. 进入 S6 并补齐 tests/e2e/*.spec.ts 后，安装浏览器并运行全流程越权：npx playwright install chromium && npm run test:e2e:fresh')
+  console.log('  5. 进入 S6 并补齐 tests/e2e/*.spec.ts 后，安装浏览器并运行全流程越权：npx playwright install chromium && npm run test:e2e:fresh -- --require-tests')
 }
 
 if (args.includes('--self-check')) {

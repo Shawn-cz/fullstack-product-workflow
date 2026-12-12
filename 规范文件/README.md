@@ -1,24 +1,24 @@
 # 软件产品设计与全栈交付工作流
 
-版本：1.4.1（生产凭据白名单、E2E 双库隔离与 CI 全单测闭环封版）｜日期：2026-11-28｜状态：在 `v1.4.0` 基础上收口 Codex 复审中的 4 项真痛点：CI `pipefail` 漏跑 Vitest 单测、`test:e2e:fresh` 双库/端口强隔离与 S0 安全跳过、生产 `app` 容器显式环境变量白名单与迁移后 `APP_DB_USER` 表权限幂等同步，以及 Vite/Playwright `.env` 端口同步。
+版本：1.4.2｜日期：2026-12-13｜本次更新统一了测试库写入检查，补齐双账号写权限对照，固定首次安装依赖，并核验跨机交付。
 
 面向**完全没有开发工作经验**、希望每位成员成长为全栈产品设计师并借助 AI 完成软件需求、设计、实现验证、协作合并、生产部署与持续改进的团队。
 
-当前内容：10 个阶段、124 条有效规则、13 份独立单文件模板、最小可运行全栈脚手架（`starter/`，37 项映射 + 3 份环境/容器文件生成 40 文件 + 1 份 S6 E2E 样板）、工作流与项目双索引树（`INDEX_TREE.md` + `build-index-tree.mjs`）、前后端同构契约/RBAC/存储与任务基线（`contracts/`）、跨平台 Pre-commit/PR/双向门禁与维护脚本（`ci/`）、S8 预编译生产容器/Caddy HTTPS/探针与流式备份恢复包（`deploy/`）、精简 Antigravity Skill（`.agents/skills/fullstack-product-delivery/`），以及 50 组来源登记。
+当前内容：10 个阶段、124 条有效规则、13 份独立单文件模板、最小可运行全栈脚手架（`starter/`，38 项映射 + 3 份环境/容器文件生成 41 文件 + 1 份 S6 E2E 样板）、工作流与项目双索引树（`INDEX_TREE.md` + `build-index-tree.mjs`）、前后端同构契约/RBAC/存储与任务基线（`contracts/`）、跨平台 Pre-commit/PR/双向门禁与维护脚本（`ci/`）、S8 预编译生产容器/Caddy HTTPS/探针与流式备份恢复包（`deploy/`）、精简 Antigravity Skill（`.agents/skills/fullstack-product-delivery/`），以及 50 组来源登记。
 
 ## 从这里开始
 
-1. **安装本机前置工具**：确认已安装 Node.js >= 20.19（推荐 22 LTS）、Git 与 Docker Desktop（详见根目录 [开始使用.md](../开始使用.md)）。
-2. **新项目一键初始化最小可运行底座**：运行 `node 规范文件/starter/init-project.mjs --target . && npm install && npm run hooks:install`，即可执行 `npm run index:build && npm run gates && npm run check && npm run build`。
+1. **安装本机前置工具**：确认已安装 Node.js 22.14+（22 系列）或 24 LTS、Git 与 Docker Desktop（详见根目录 [开始使用.md](../开始使用.md)）。
+2. **新项目一键初始化最小可运行底座**：运行 `node 规范文件/starter/init-project.mjs --target . && npm ci && npm run hooks:install`，即可执行 `npm run index:build && npm run gates && npm run check && npm run build`。
 3. **理解主线与双向 ATDD 闭环**：先读 [工作流索引树](INDEX_TREE.md) 与 [主流程](00_主流程.md)；先在 `docs/`（T03）写全 `REQ/AC`，再在 `tests/` 写出覆盖全部 `REQ/AC` 的先行测试（RED），编码转绿后运行 `npm run index:build && npm run gates`。
-4. **自动化越权、五重指纹锁定与 S8 上线**：S6 起直接对接预置的 `/api/auth/login|logout|me` 运行 `npm run test:e2e:fresh` 自动完成 `401/403/404` 双账号越权、`HttpOnly` Cookie 与退出重放旧 Cookie 验证（`npm run test:e2e:report` 看截图），验收通过后运行 `npm run gates:lock` 锁定五重指纹；S8 上线按 [deploy/README.md](deploy/README.md) 使用单份 `.env.production` 执行，变更前先跑 `npm run db:backup:prod`。
+4. **自动化越权、五重指纹锁定与 S8 上线**：S6 起由 AI 将权限样板绑定到真实资源、字段和验收编号，再运行 `npm run test:e2e:fresh -- --require-tests` 自动完成 `401/403/404` 双账号越权、`HttpOnly` Cookie 与退出重放旧 Cookie 验证（`npm run test:e2e:report` 看截图），验收通过后运行 `npm run gates:lock` 锁定五重指纹；S8 上线按 [deploy/README.md](deploy/README.md) 使用单份 `.env.production` 执行，变更前先跑 `npm run db:backup:prod`。
 
 ## 文件地图
 
 | 文件 / 目录 | 用途 |
 |---|---|
 | [INDEX_TREE.md](INDEX_TREE.md) | 本规范包自身一屏导航树（124 条规则行号区间、脚手架、部署与症状一跳表） |
-| [starter/](starter/README.md) | **最小可运行全栈一键初始化脚手架**（`init-project.mjs` 37 项映射 + 3 份环境文件 + 20 份模板 + S6 越权 E2E 样板） |
+| [starter/](starter/README.md) | **最小可运行全栈一键初始化脚手架**（`init-project.mjs` 38 项映射 + 3 份环境文件 + 21 份模板 + S6 越权 E2E 样板） |
 | [contracts/](contracts/README.md) | **同构通用契约包、RBAC 与存储/任务基线**（`base-contract.schema.ts`、`fingerprint.server.ts`、`openapi-baseline.yaml`、`auth-rbac-baseline.md`、`storage-jobs-baseline.md`） |
 | [ci/](ci/README.md) | **索引树、Pre-commit/PR 模板、双向门禁与维护脚本**（`build-index-tree.mjs`、`verify-gates.mjs`、`maintain-workflow.mjs`、`pre-commit.hook`、`pull_request_template.md`、`github-actions-ci.yml`、`docker-compose.postgres.yml`） |
 | [deploy/](deploy/README.md) | **S8 生产部署与灾备基线**（预编译非 root `Dockerfile`、先迁移后启服务 `docker-compose.prod.yml`、`init-app-user.sh`、`run-migrate.mjs`、`Caddyfile`、`health-probes.ts.tpl`、`backup-postgres.mjs`） |

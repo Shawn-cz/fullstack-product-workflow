@@ -1,6 +1,6 @@
 # 工作流规范自身索引树 (`INDEX_TREE.md`)
 
-版本：1.4.1｜用途：供 AI 与团队成员一屏精准定位本工作流包中的规则行段、最小可运行全栈脚手架、独立模板、同构契约与存储/任务基线、RBAC 权限底座、Pre-commit/CI/维护脚本与 S8 生产部署包，避免每次整份读取 [01_规则库.md](01_规则库.md)。
+版本：1.4.2｜用途：供 AI 与团队成员一屏精准定位本工作流包中的规则行段、最小可运行全栈脚手架、独立模板、同构契约与存储/任务基线、RBAC 权限底座、Pre-commit/CI/维护脚本与 S8 生产部署包，避免每次整份读取 [01_规则库.md](01_规则库.md)。
 
 > **区分概念：** 本文件是**工作流规范包自身**的导航树；实际业务项目根目录由脚本 `scripts/build-index-tree.mjs` 自动生成的是**《项目资产语义索引树》(`PROJECT_INDEX_TREE.md`)**（见 `STD-GOV-05`）。
 
@@ -9,7 +9,7 @@
 ## 1. 工作流目录树（日常运行层）
 
 ```text
-软件产品全栈交付工作流_v1.4.1/
+软件产品全栈交付工作流_v1.4.2/
 ├── AGENTS.md                                      # 工作区常驻规则入口（< 5KB，AI IDE 自动加载）
 ├── .gitattributes / .gitignore                    # 统一 LF 换行符 + 排除历史归档与发版清单
 ├── 开始使用.md / README.md                        # 前置环境准备、团队上手指南与 GitHub 启动口令
@@ -27,7 +27,7 @@
     ├── 06_工程质量与审计验收基线.md               # Git 救生(4.3)、同构与RBAC(5.4)、部署/日志/主题/存储(5.5)、黑盒(6.1)、CI(6.2)、指纹锁定(7.3)
     ├── 07_项目推进与多agent执行.md                # 里程碑、依赖、并行集成与独立交叉审计子 agent
     ├── 08_移动App专项.md                          # 模式 A（既有 App 修改对接）vs 模式 B（条件从 0 新建）
-    ├── starter/                                   # 【可运行脚手架】init-project.mjs（37 映射+3 配置=40 文件）+ 20 份模板 + S6 越权样板
+    ├── starter/                                   # 【可运行脚手架】init-project.mjs（38 映射+3 配置=41 文件）+ 21 份模板 + S6 越权样板
     ├── templates/                                 # 13 份独立按需加载模板（T01–T13，1–9KB/个）
     ├── contracts/                                 # 同构 base-contract.schema.ts + fingerprint.server.ts + OpenAPI + RBAC + 存储与异步任务基线
     ├── ci/                                        # build-index-tree.mjs + verify-gates.mjs + maintain-workflow.mjs + Node Pre-commit + PR + CI + 127.0.0.1 Compose
@@ -72,7 +72,7 @@
 | 写新接口/认证登录，怕前端打包报 `node:crypto` 或写错鉴权 | 读 [contracts/](contracts/README.md) 与 [auth-rbac-baseline.md](contracts/auth-rbac-baseline.md) |
 | 要做文件上传下载、导出或定时/异步后台任务 | 读 [storage-jobs-baseline.md](contracts/storage-jobs-baseline.md)（`STD-DAT-05`） |
 | 想统一全站品牌色、语义状态色与 Preline 圆角 | 编辑 `src/styles/theme.css`（源自 [theme.css.tpl](starter/templates/theme.css.tpl)，`STD-FE-07`） |
-| 想要自动跑通双账号越权/401/403/404 与 `HttpOnly` Cookie 验真 | 运行 `npm run test:e2e:fresh` / `npm run test:e2e:report`（见 [test-accounts.ts.tpl](starter/templates/test-accounts.ts.tpl) 与 [rbac-isolation.spec.ts.example](starter/examples/rbac-isolation.spec.ts.example)） |
+| 想要自动跑通双账号越权/401/403/404 与 `HttpOnly` Cookie 验真 | 运行 `npm run test:e2e:fresh -- --require-tests` / `npm run test:e2e:report`（见 [test-accounts.ts.tpl](starter/templates/test-accounts.ts.tpl) 与 [rbac-isolation.spec.ts.example](starter/examples/rbac-isolation.spec.ts.example)） |
 | 线上排障需要 `x-request-trace-id` 全链路日志与敏感字段脱敏 | 接入 `server/middleware/logger-trace.ts`（源自 [logger-trace.ts.tpl](starter/templates/logger-trace.ts.tpl)，`STD-OPS-08`） |
 | 准备 S8 生产发布（预编译 Docker、先迁移后启服务、最小权限 DB、流式备份） | 读 [deploy/](deploy/README.md) 并运行 `npm run db:backup:prod`（`STD-OPS-07`） |
 | 要改既有 App 还是从 0 新建 App | 看 [08_移动App专项.md](08_移动App专项.md#L1-L35) 与 [T13](templates/T13_移动App项目补充卡.md) 模式 A/B 判定 |

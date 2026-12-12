@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 软件产品设计与全栈交付工作流 v1.4.1 — 生产迁移与运行权限同步执行器（安全 URL 编码、先迁移后授权、再放行应用，STD-OPS-07）
+ * 软件产品设计与全栈交付工作流 v1.4.2 — 生产迁移与运行权限同步执行器（安全 URL 编码、先迁移后授权、再放行应用，STD-OPS-07）
  * 用法：
  *   node scripts/run-migrate.mjs --self-check
  *   node scripts/run-migrate.mjs
@@ -59,7 +59,7 @@ function runSelfCheck() {
     console.error('❌ run-migrate.mjs privilege reconcile SQL self-check failed:', { privOk, privBad })
     process.exit(1)
   }
-  console.log('✅ run-migrate.mjs v1.4.1 self-check passed (special-char percent-encoding & privilege reconcile SQL verified).')
+  console.log('✅ run-migrate.mjs v1.4.2 self-check passed (special-char percent-encoding & privilege reconcile SQL verified).')
 }
 
 const entryArg = process.argv[1]

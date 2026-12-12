@@ -1,6 +1,6 @@
 // @desc 服务端标准认证路由（/api/auth/login、/logout、/me；对齐共享契约、限流、恒定时间核验与严格吊销，STD-SEC-05）
 /**
- * 软件产品设计与全栈交付工作流 v1.4.1 — 与 Playwright auth-contexts.ts 及 base-contract.schema.ts 对齐的认证路由
+ * 软件产品设计与全栈交付工作流 v1.4.2 — 与 Playwright auth-contexts.ts 及 base-contract.schema.ts 对齐的认证路由
  * 对应规则：STD-SEC-05、STD-API-07、STD-QA-12
  */
 import { randomBytes } from 'node:crypto'

@@ -8,6 +8,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "allowJs": true,
     "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -23,6 +24,7 @@
     "server",
     "shared",
     "tests",
+    "test",
     "prisma/seed.ts",
     "prisma/test-accounts.ts",
     "playwright.config.ts"
