@@ -180,7 +180,7 @@ app.notFound((c) => {
 const entryArg = process.argv[1]
 const isMain =
   entryArg !== undefined &&
-  path.resolve(entryArg) === path.resolve(fileURLToPath(import.meta.url))
+  fs.existsSync(entryArg) && fs.realpathSync(entryArg) === fileURLToPath(import.meta.url)
 
 if (isMain) {
   serve({ fetch: app.fetch, port: env.PORT, hostname: '0.0.0.0' }, (info) => {

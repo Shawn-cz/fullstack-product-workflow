@@ -30,12 +30,16 @@ export default defineConfig({
     {
       command: process.env.E2E_SERVER_CMD || 'npm run dev:server',
       url: healthURL,
+      name: 'API /readyz',
+      stdout: 'pipe',
       reuseExistingServer: !forceFreshServer,
       timeout: 30_000
     },
     {
-      command: process.env.E2E_WEB_CMD || 'npm run dev',
+      command: process.env.E2E_WEB_CMD || 'npm run dev -- --host 127.0.0.1 --strictPort',
       url: baseURL,
+      name: 'Web / Vite',
+      stdout: 'pipe',
       reuseExistingServer: !forceFreshServer,
       timeout: 30_000
     }
