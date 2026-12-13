@@ -14,7 +14,7 @@
 | [verify-gates.mjs](verify-gates.mjs) | 业务项目 `scripts/verify-gates.mjs` | 本地和 CI 共用门禁脚本（POSIX 路径排序 + LF 归一化）：Gate 1（双向 `REQ/AC`、空文档禁幽灵编号，支持 `--scope=minor`）、Gate 2（静态防呆，支持 `.workflow-profile.json` 裁剪）、Gate 4（五重指纹与 `--strict-lock`） |
 | [github-actions-ci.yml](github-actions-ci.yml) | 业务项目 `.github/workflows/ci.yml` | 每次 Push / PR 在 Node 22 + PostgreSQL 16 容器上跑通 Gate 1–4（统一测试发现 + S2+ 无测试阻断 + Gate 3d Playwright 自动越权） |
 | [docker-compose.postgres.yml](docker-compose.postgres.yml) | 业务项目 `docker-compose.postgres.yml` | 本地一键启动仅绑定 `127.0.0.1` 的 PostgreSQL 16 数据库（支持 `POSTGRES_PORT` 多项目并行，`npm run db:up` 带 `--wait` 等待健康就绪） |
-| [maintain-workflow.mjs](maintain-workflow.mjs) | **仅工作流母版仓库使用** | `--split-templates` 重拆 T01~T13、`--check` **母版结构检查**（脚本语法/自检、断链、CRLF/体积/动态计数）、`--pack` 生成本地打包清单；生成底座编译/认证/Docker 冒烟验证见仓库 [workflow-smoke.yml](../../.github/workflows/workflow-smoke.yml) |
+| [maintain-workflow.mjs](maintain-workflow.mjs) | **仅工作流母版仓库使用** | `--split-templates` 重拆 T01~T13、`--check` **母版结构检查**（脚本语法/自检、断链、T05 测试库重置与 S8 生产备份命令、CRLF/体积/动态计数）、`--pack` 生成本地打包清单；生成底座编译/认证/Docker 冒烟验证见仓库 [workflow-smoke.yml](../../.github/workflows/workflow-smoke.yml) |
 
 母版维护时，运行 `node --test 规范文件/ci/starter-safety.test.mjs` 验证初始化和写入前检查。回归使用临时目录和模拟命令，不连接数据库。在 Git 项目中，`--check` 和 `--pack` 使用跟踪清单，检查前先暂存新增的交付文件。未跟踪的目标、符号链接和历史归档不会计入交付。在无 Git 元数据的解压目录中仅做本地检查。
 

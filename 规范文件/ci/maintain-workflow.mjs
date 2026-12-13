@@ -89,8 +89,63 @@ function splitTemplates() {
   console.log(`✅ 已从 02_模板包.md 重新拆分 ${starts.length} 份独立模板（v${WORKFLOW_VERSION}）。`)
 }
 
+// 从模板源与独立卡逐一检查可复制命令，避免维护时把开发数据和生产数据指向同一入口。
+function checkDatabaseCommands(errors) {
+  const read = name => fs.readFileSync(path.join(repoRoot, name), 'utf8')
+  const scripts = JSON.parse(read('规范文件/starter/templates/package.json.tpl')).scripts
+  const expected = {
+    'db:backup': 'node scripts/backup-postgres.mjs --backup --env dev',
+    'db:backup:prod': 'node scripts/backup-postgres.mjs --backup --env prod',
+    'db:reset': 'node scripts/safe-db-reset.mjs'
+  }
+  for (const [name, command] of Object.entries(expected)) {
+    if (scripts[name] !== command) errors.push('目标库命令与预期不符：' + name)
+  }
+
+  const pack = read('规范文件/02_模板包.md')
+  const card = id => pack.split('## ' + id + ' ')[1]?.split('\n## ')[0] || ''
+  // 只识别本仓的行内命令和单行 shell 示例。反例用“禁止用”标识。
+  const commands = text => text.split('\n').flatMap(line => {
+    const inline = [...line.matchAll(/`([^`]+)`/g)]
+      .filter(m => !/禁止用\s*$/.test(line.slice(0, m.index)))
+      .map(m => m[1])
+    return inline.length ? inline : [line.trim()]
+  })
+  const rule = id => read('规范文件/01_规则库.md').split('\n').find(s => s.startsWith('| ' + id + ' |')) || ''
+  const check = (name, text, prefix, allowed) => {
+    const values = commands(text).filter(cmd => cmd.startsWith(prefix))
+    if (!values.length || values.some(cmd => !allowed.test(cmd))) {
+      errors.push(name + ' 的数据库目标命令缺失或有误：' + prefix)
+    }
+  }
+  const prod = {
+    '模板源 T09': card('T09'),
+    'T09': read('规范文件/templates/T09_发布与运行卡.md'),
+    '阶段速查表': read('.agents/skills/fullstack-product-delivery/references/stage-routing.md'),
+    '工程质量基线': read('规范文件/06_工程质量与审计验收基线.md'),
+    '规则库 STD-OPS-07': rule('STD-OPS-07'),
+    '部署手册': read('规范文件/deploy/README.md')
+  }
+  for (const [name, text] of Object.entries(prod)) {
+    check(name, text, 'npm run db:backup', /^npm run db:backup:prod(?: -- --out \S+)?$/)
+    if (name === '部署手册' || text.includes('backup-postgres.mjs --backup')) {
+      check(name, text, 'node scripts/backup-postgres.mjs --backup', /^node scripts\/backup-postgres\.mjs --backup --env prod(?: --out \S+)?$/)
+    }
+  }
+  const reset = /^npm run db:reset -- --test$/
+  const qa = commands(rule('STD-QA-14')).filter(cmd => cmd.startsWith('npm run db:reset'))
+  if (qa.length !== 2 || !qa.includes('npm run db:reset') || !qa.some(cmd => reset.test(cmd))) {
+    errors.push('STD-QA-14 需区分默认重置与独立测试库重置命令')
+  }
+  for (const [name, text] of [['模板源 T05', card('T05')], ['T05', read('规范文件/templates/T05_技术决策数据接口与复用.md')]]) {
+    check(name, text, 'npm run db:reset', reset)
+    check(name, text, 'npm run db:backup', /^npm run db:backup(?: -- --out \S+)?$/)
+  }
+}
+
 function runCheck() {
   const errors = []
+  checkDatabaseCommands(errors)
 
   // 1. Syntax check all .mjs scripts + check pre-commit.hook is LF & valid Node script
   const mjsFiles = walkFiles(specDir).filter((f) => f.endsWith('.mjs'))
@@ -280,7 +335,7 @@ function runCheck() {
   }
 
   console.log(
-    `✅ [maintain-workflow] 母版结构检查通过（仅覆盖母版脚本语法/自检、断链、换行与规则计数；未执行脚手架安装/编译/容器实测）：${mjsFiles.length} 个脚本语法 OK，${mdFiles.length} 份活动 Markdown 0 断链，` +
+    `✅ [maintain-workflow] 母版结构检查通过（仅覆盖母版脚本语法/自检、断链、数据库目标命令、换行与规则计数；未执行脚手架安装/编译/容器实测）：${mjsFiles.length} 个脚本语法 OK，${mdFiles.length} 份活动 Markdown 0 断链，` +
       `AGENTS.md=${(agentsBytes / 1024).toFixed(1)}KB，SKILL.md=${(skillBytes / 1024).toFixed(1)}KB，` +
       `阶段=${counts.stages}，模板=${counts.templates}，门禁=${counts.quality_gates}，规则=${counts.unique_rule_ids}（移动=${counts.mobile_rules}），来源=${counts.sources}。`
   )

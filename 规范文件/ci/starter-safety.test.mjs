@@ -83,3 +83,22 @@ test('S0 无用例安全跳过，S6 缺用例、配置冲突及零有效用例�
   assert.deepEqual(read('events').trim().split('\n').map(line => JSON.parse(line)),
     ['prisma', 'tsx', '@playwright'].map(tool => [tool, target, '4101', '6273', '1']))
 })
+
+test('T05 复制命令将 reset 和 seed 都指向独立测试库，缺失或同库时零写入', t => {
+  const { run, write, read } = sandbox(t)
+  const card = fs.readFileSync(new URL('../templates/T05_技术决策数据接口与复用.md', import.meta.url), 'utf8')
+  const reset = card.match(/`npm run db:reset -- ([^`]+)`/)
+  assert.ok(reset, 'T05 需要明确指定测试库')
+  const args = ['scripts/safe-db-reset.mjs', ...reset[1].split(' ')]
+  const probe = "require('node:fs').appendFileSync('targets', process.env.DATABASE_URL + '\\n'); process.exit(0)"
+  write('targets', '')
+  write('node_modules/prisma/build/index.js', probe)
+  write('node_modules/tsx/index.js', probe)
+  for (const url of ['', dev]) {
+    assert.equal(run(args, { TEST_DATABASE_URL: url }).status, 1)
+    assert.equal(read('targets'), '')
+  }
+  const result = run(args)
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(read('targets').trim().split('\n'), [target, target])
+})

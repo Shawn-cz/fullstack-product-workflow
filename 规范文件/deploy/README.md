@@ -24,17 +24,19 @@
 
 ## 零经验团队 S8 生产上线 5 步安全操作卡
 
-1. **前置确认（无授权不发布）**：确认 `T12` 全部门禁全绿、已运行 `npm run gates:lock` 锁定五重指纹基线，并已取得团队负责人 `S8` 发布签字与独立审计确认（`STD-QA-12`）。
+1. **前置确认（无授权不发布）**：确认 `T12` 全部门禁全绿、已运行 `npm run gates:lock` 锁定五重指纹基线，并已完成 `STD-QA-12` 复核（独立上下文交叉审计或负责人复核签字）。生产上线另须保留独立审计确认和负责人 `S8` 发布授权，验收结论不能替代发布授权。
 2. **迁移前先做生产数据库流式备份**：
+   首次部署若尚无数据库，先仅启动并核验 PostgreSQL 服务。既有环境先核对运行实例。核对备份容器、迁移和应用运行的实际主机、端口及库名，注意宿主环境覆盖、`PG_CONTAINER`、`POSTGRES_DB` 与优先于分字段配置的 `MIGRATION_DATABASE_URL`。目标不一致或不能核实时停止，不展示连接串或密码。
+
    `npm run db:backup:prod`（等价 `node scripts/backup-postgres.mjs --backup --env prod`）
-   确认终端打印 `env=prod (source=.env.production)` 并登记 `.sql` 与 `.sha256` 摘要入 `T09`。
+   确认命令成功、终端打印 `env=prod (source=.env.production)`，且容器与库名匹配发布目标。在 `T09` 登记备份位置、摘要、加密保护证据和隔离恢复演练结果。脚本输出的 SQL 为明文，须存入受控加密存储。失败或目标不符时停止迁移。
 3. **先迁移再放行应用流量**：
-   - 在生产服务器核对 `.env.production`；
+   - 在生产服务器核对 `.env.production`。先在上游保留流量控制，或进入维护窗口。Compose 会在应用通过 HTTP 健康检查后启动 Caddy，不能代替人工核验。第 4 步通过后再开放用户流量；
    - 执行 `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`（Compose 会自动先运行一次性 `migrate` 服务完成 `prisma migrate deploy` 并成功退出，再启动 `app` 接受 `/readyz` 与 Caddy 流量）；
    - *若含删表/改列等不兼容结构变更，须采用扩展-收缩兼容迁移或在维护窗口停流量执行*。
 4. **发布后黑盒探针与核心路径验证**：
-   - 访问 `https://<你的域名>/healthz` 与 `https://<你的域名>/readyz`，确认均返回 `200` 且 `"database": "up"`；
+   - `/healthz` 返回 200 表示进程存活，不检查数据库。另验 `/readyz` 返回 200 且 `checks.database` 为 `up`（连接正常且 `User` 表存在）。若返回 503、缺字段或检查失败，停止放行并排查；
    - 用测试账号完成 1 条核心业务路径并检查 `T09` 发布后指标与脱敏日志。
 5. **异常紧急回滚（代码 + 单事务数据库恢复）**：
-   - 代码回退：切回上一个已验收的 Git Tag 重新执行 `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`；
-   - 若涉及不可逆库变更需还原备份：`node scripts/backup-postgres.mjs --restore ./backups/<file>.sql --env prod --confirm-restore`（强制校验 `.sha256` 并以 `--single-transaction` 原子执行）。
+   - 先保持流量关闭，核对上一已验收版本与当前数据库结构是否兼容。整套重启会再次运行迁移，不能当作通用回退。按已演练的兼容方案回退或向前修复，复验数据、权限和第 4 步后再放流量；
+   - 若涉及不可逆库变更需还原备份，先核对备份来源、目标和数据影响，取得生产恢复授权后执行：`node scripts/backup-postgres.mjs --restore ./backups/<file>.sql --env prod --confirm-restore`（强制校验 `.sha256` 并以 `--single-transaction` 原子执行）。
