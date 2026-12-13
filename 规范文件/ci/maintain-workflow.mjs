@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 软件产品设计与全栈交付工作流 v1.4.1 — 工作流母版仓库维护、校验与发版清单脚本
+ * 软件产品设计与全栈交付工作流 v1.4.2 — 工作流母版仓库维护、校验与发版清单脚本
  *
  * 用法：
  *   node 规范文件/ci/maintain-workflow.mjs --split-templates   # 从 02_模板包.md 重新拆分 T01~T13 单文件模板
@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const WORKFLOW_VERSION = '1.4.1'
+const WORKFLOW_VERSION = '1.4.2'
 const BASELINE_MANIFEST = '../历史归档_勿喂给AI/2026-11-14_至_2026-11-26/v1.3.0-manifest.json'
 const MAX_ALWAYS_ON_BYTES = 5120 // ARCHITECTURE.md 约定常驻规则 < 5KB
 
@@ -29,7 +29,7 @@ function sha256File(filePath) {
 function walkFiles(dir, results = []) {
   if (!fs.existsSync(dir)) return results
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.git' || entry.name === 'node_modules') continue
+    if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '历史归档_勿喂给AI' || entry.isSymbolicLink()) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walkFiles(full, results)
@@ -40,20 +40,18 @@ function walkFiles(dir, results = []) {
   return results
 }
 
-function getGitIgnoredSet(absPaths) {
-  if (!fs.existsSync(path.join(repoRoot, '.git')) || absPaths.length === 0) return new Set()
-  const uniqueRels = [...new Set(absPaths.map((p) => path.relative(repoRoot, p).replace(/\\/g, '/')))]
-  const res = spawnSync('git', ['check-ignore', '--stdin'], {
-    cwd: repoRoot,
-    input: uniqueRels.join('\n') + '\n',
-    encoding: 'utf8'
+function trackedFiles() {
+  if (!fs.existsSync(path.join(repoRoot, '.git'))) return null
+  // NUL 分隔，保留中文、空格与换行。排除目录不进入扫描或交付清单。
+  const res = spawnSync('git', ['ls-files', '--cached', '-z', '--', '.', ':(exclude)历史归档_勿喂给AI/**'], {
+    cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024
   })
-  return new Set(
-    (res.stdout || '')
-      .split(/\r?\n/)
-      .map((l) => l.trim().replace(/^"|"$/g, ''))
-      .filter(Boolean)
-  )
+  if (res.status !== 0) throw new Error('无法读取 Git 跟踪清单，已停止交付核验。')
+  return new Set(res.stdout.split('\0').filter(Boolean))
+}
+
+function relativeName(file) {
+  return path.relative(repoRoot, file).split(path.sep).join('/')
 }
 
 function splitTemplates() {
@@ -91,8 +89,63 @@ function splitTemplates() {
   console.log(`✅ 已从 02_模板包.md 重新拆分 ${starts.length} 份独立模板（v${WORKFLOW_VERSION}）。`)
 }
 
+// 从模板源与独立卡逐一检查可复制命令，避免维护时把开发数据和生产数据指向同一入口。
+function checkDatabaseCommands(errors) {
+  const read = name => fs.readFileSync(path.join(repoRoot, name), 'utf8')
+  const scripts = JSON.parse(read('规范文件/starter/templates/package.json.tpl')).scripts
+  const expected = {
+    'db:backup': 'node scripts/backup-postgres.mjs --backup --env dev',
+    'db:backup:prod': 'node scripts/backup-postgres.mjs --backup --env prod',
+    'db:reset': 'node scripts/safe-db-reset.mjs'
+  }
+  for (const [name, command] of Object.entries(expected)) {
+    if (scripts[name] !== command) errors.push('目标库命令与预期不符：' + name)
+  }
+
+  const pack = read('规范文件/02_模板包.md')
+  const card = id => pack.split('## ' + id + ' ')[1]?.split('\n## ')[0] || ''
+  // 只识别本仓的行内命令和单行 shell 示例。反例用“禁止用”标识。
+  const commands = text => text.split('\n').flatMap(line => {
+    const inline = [...line.matchAll(/`([^`]+)`/g)]
+      .filter(m => !/禁止用\s*$/.test(line.slice(0, m.index)))
+      .map(m => m[1])
+    return inline.length ? inline : [line.trim()]
+  })
+  const rule = id => read('规范文件/01_规则库.md').split('\n').find(s => s.startsWith('| ' + id + ' |')) || ''
+  const check = (name, text, prefix, allowed) => {
+    const values = commands(text).filter(cmd => cmd.startsWith(prefix))
+    if (!values.length || values.some(cmd => !allowed.test(cmd))) {
+      errors.push(name + ' 的数据库目标命令缺失或有误：' + prefix)
+    }
+  }
+  const prod = {
+    '模板源 T09': card('T09'),
+    'T09': read('规范文件/templates/T09_发布与运行卡.md'),
+    '阶段速查表': read('.agents/skills/fullstack-product-delivery/references/stage-routing.md'),
+    '工程质量基线': read('规范文件/06_工程质量与审计验收基线.md'),
+    '规则库 STD-OPS-07': rule('STD-OPS-07'),
+    '部署手册': read('规范文件/deploy/README.md')
+  }
+  for (const [name, text] of Object.entries(prod)) {
+    check(name, text, 'npm run db:backup', /^npm run db:backup:prod(?: -- --out \S+)?$/)
+    if (name === '部署手册' || text.includes('backup-postgres.mjs --backup')) {
+      check(name, text, 'node scripts/backup-postgres.mjs --backup', /^node scripts\/backup-postgres\.mjs --backup --env prod(?: --out \S+)?$/)
+    }
+  }
+  const reset = /^npm run db:reset -- --test$/
+  const qa = commands(rule('STD-QA-14')).filter(cmd => cmd.startsWith('npm run db:reset'))
+  if (qa.length !== 2 || !qa.includes('npm run db:reset') || !qa.some(cmd => reset.test(cmd))) {
+    errors.push('STD-QA-14 需区分默认重置与独立测试库重置命令')
+  }
+  for (const [name, text] of [['模板源 T05', card('T05')], ['T05', read('规范文件/templates/T05_技术决策数据接口与复用.md')]]) {
+    check(name, text, 'npm run db:reset', reset)
+    check(name, text, 'npm run db:backup', /^npm run db:backup(?: -- --out \S+)?$/)
+  }
+}
+
 function runCheck() {
   const errors = []
+  checkDatabaseCommands(errors)
 
   // 1. Syntax check all .mjs scripts + check pre-commit.hook is LF & valid Node script
   const mjsFiles = walkFiles(specDir).filter((f) => f.endsWith('.mjs'))
@@ -161,40 +214,36 @@ function runCheck() {
     }
   }
 
-  // 4. Verify 0 broken relative Markdown links AND prevent tracked .md linking to gitignored targets (single batch git check-ignore)
-  const mdFiles = walkFiles(repoRoot).filter((f) => {
-    if (!f.endsWith('.md')) return false
-    const rel = path.relative(repoRoot, f).replace(/\\/g, '/')
-    return !rel.startsWith('历史归档_勿喂给AI/')
-  })
-  const linkChecks = []
-  const allPathsToCheckIgnore = [...mdFiles]
-  for (const md of mdFiles) {
-    const relMd = path.relative(repoRoot, md).replace(/\\/g, '/')
-    const raw = fs.readFileSync(md, 'utf8')
-    const stripped = raw.replace(/```[\s\S]*?```/g, '')
-    const linkRegex = /\[[^\]]*\]\(([^)]+)\)/g
-    let lm
-    while ((lm = linkRegex.exec(stripped)) !== null) {
-      const href = lm[1].trim()
-      if (/^(https?:|mailto:|#)/i.test(href)) continue
-      const targetPart = href.split('#')[0]
-      if (!targetPart) continue
-      const resolved = path.resolve(path.dirname(md), targetPart)
-      if (!fs.existsSync(resolved)) {
-        errors.push(`断链: ${relMd} -> ${href}`)
-      } else {
-        linkChecks.push({ md, relMd, href, resolved })
-        allPathsToCheckIgnore.push(resolved)
-      }
+  // 4. 只检查可交付的活动文件，不能让本机未跟踪的文件掩盖断链。
+  const tracked = trackedFiles()
+  const active = walkFiles(repoRoot).filter(f => !tracked || tracked.has(relativeName(f)))
+  const available = new Set([''])
+  for (const file of active) {
+    available.add(relativeName(file))
+    for (let dir = path.dirname(file); dir !== repoRoot; dir = path.dirname(dir)) {
+      available.add(relativeName(dir))
     }
   }
-  const ignoredSet = getGitIgnoredSet(allPathsToCheckIgnore)
-  for (const lc of linkChecks) {
-    const relSrc = path.relative(repoRoot, lc.md).replace(/\\/g, '/')
-    const relDst = path.relative(repoRoot, lc.resolved).replace(/\\/g, '/')
-    if (!ignoredSet.has(relSrc) && ignoredSet.has(relDst)) {
-      errors.push(`跨克隆断链（链接了 .gitignore 忽略目标）: ${lc.relMd} -> ${lc.href}`)
+  if (!tracked) console.log('ℹ️ 无 Git 元数据，仅检查本地文件，未验证克隆完整性。')
+  const mdFiles = active.filter(f => f.endsWith('.md'))
+  for (const md of mdFiles) {
+    const stripped = fs.readFileSync(md, 'utf8').replace(/```[\s\S]*?```/g, '')
+    const linkRegex = /\[[^\]]*\]\(([^)]+)\)/g
+    for (const [, link] of stripped.matchAll(linkRegex)) {
+      const href = link.trim()
+      if (/^(https?:|mailto:|#)/i.test(href)) continue
+      const target = href.split('#')[0].replace(/^<|>$/g, '')
+      let name
+      try {
+        name = relativeName(path.resolve(path.dirname(md), decodeURIComponent(target)))
+      } catch {
+        errors.push('链接编码错误: ' + relativeName(md) + ' -> ' + href)
+        continue
+      }
+      // 仅查清单，不对归档、符号链接或仓库外的路径进行额外访问。
+      if (!available.has(name)) {
+        errors.push('交付断链（缺失、排除或未跟踪）: ' + relativeName(md) + ' -> ' + href)
+      }
     }
   }
 
@@ -286,15 +335,15 @@ function runCheck() {
   }
 
   console.log(
-    `✅ [maintain-workflow] 母版结构检查通过（仅覆盖母版脚本语法/自检、断链、换行与规则计数；未执行脚手架安装/编译/容器实测）：${mjsFiles.length} 个脚本语法 OK，${mdFiles.length} 份 Git 活动 Markdown 0 断链，` +
+    `✅ [maintain-workflow] 母版结构检查通过（仅覆盖母版脚本语法/自检、断链、数据库目标命令、换行与规则计数；未执行脚手架安装/编译/容器实测）：${mjsFiles.length} 个脚本语法 OK，${mdFiles.length} 份活动 Markdown 0 断链，` +
       `AGENTS.md=${(agentsBytes / 1024).toFixed(1)}KB，SKILL.md=${(skillBytes / 1024).toFixed(1)}KB，` +
       `阶段=${counts.stages}，模板=${counts.templates}，门禁=${counts.quality_gates}，规则=${counts.unique_rule_ids}（移动=${counts.mobile_rules}），来源=${counts.sources}。`
   )
-  return counts
+  return { counts, active }
 }
 
 function runPack() {
-  const counts = runCheck()
+  const { counts, active } = runCheck()
   const specRootMd = fs
     .readdirSync(specDir)
     .filter((n) => n.endsWith('.md'))
@@ -321,15 +370,8 @@ function runPack() {
   }
   fs.writeFileSync(path.join(specDir, '文档检查结果.json'), JSON.stringify(docCheck, null, 2) + '\n', 'utf8')
 
-  const activeFiles = walkFiles(repoRoot)
-    .filter((f) => {
-      const rel = path.relative(repoRoot, f).replace(/\\/g, '/')
-      return (
-        !rel.startsWith('历史归档_勿喂给AI/') &&
-        rel !== '交付文件清单.json' &&
-        rel !== '规范文件/文档检查结果.json'
-      )
-    })
+  const activeFiles = active
+    .filter(f => !['交付文件清单.json', '规范文件/文档检查结果.json'].includes(relativeName(f)))
     .sort()
 
   const deliveryManifest = {

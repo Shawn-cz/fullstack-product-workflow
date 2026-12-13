@@ -5,6 +5,12 @@ import { TEST_ACCOUNT_MAP, type TestAccountRole } from '../../../prisma/test-acc
 const LOGIN_ENDPOINT = process.env.E2E_LOGIN_PATH || '/api/auth/login'
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'app_sid'
 
+export async function sessionCookieFor(context: BrowserContext) {
+  const matches = (await context.cookies()).filter(c => c.name === SESSION_COOKIE_NAME)
+  expect(matches.length, '应有唯一同名会话 Cookie').toBe(1)
+  return matches[0]!
+}
+
 export interface RoleSession {
   context: BrowserContext
   page: Page
@@ -38,23 +44,19 @@ export async function assertHttpOnlySessionAndCleanStorage(
   pathToVisit: string = '/'
 ): Promise<void> {
   await session.page.goto(pathToVisit)
-  const cookies = await session.context.cookies()
-  const sessionCookie = cookies.find(
-    (c) => c.name === SESSION_COOKIE_NAME || /sid|session/i.test(c.name)
-  )
-  expect(sessionCookie, `[${session.role}] 未检测到服务端会话 Cookie`).toBeDefined()
+  const sessionCookie = await sessionCookieFor(session.context)
   expect(sessionCookie?.httpOnly, `[${session.role}] 会话 Cookie 必须设置 HttpOnly`).toBe(true)
 
   const storageDump = await session.page.evaluate(() => ({
     localStorageKeys: Object.keys(window.localStorage),
-    docCookie: document.cookie
+    visibleCookieNames: document.cookie.split(';').map(pair => pair.split('=')[0]?.trim())
   }))
   expect(
     storageDump.localStorageKeys.join(','),
     `[${session.role}] localStorage 不得存储认证凭据`
   ).not.toMatch(/token|session|auth|jwt/i)
   expect(
-    storageDump.docCookie,
+    storageDump.visibleCookieNames,
     `[${session.role}] document.cookie 不得读取到 HttpOnly 会话 Cookie`
   ).not.toContain(SESSION_COOKIE_NAME)
 }

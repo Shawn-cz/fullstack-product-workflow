@@ -4,9 +4,10 @@
  * 1. 将本文件复制为业务项目的 `tests/e2e/rbac-isolation.spec.ts`；
  * 2. 将顶部 @req / @ac 替换为 docs/ 中真实的 REQ-xxx / AC-xxx（Gate 1 会做双向核对）；
  * 3. 将示例路由 `/api/items`、`/api/admin/action`、`/items/` 替换为实际业务资源路由；
- * 4. 运行 `npm run test:e2e:fresh` 自动执行双账号越权验证并生成可视化 HTML 报告与截图。
+ * 4. 适配资源字段和可用的写操作，保留属主成功与他人拒绝的成对验证。
+ * 5. 运行 `npm run test:e2e:fresh -- --require-tests` 自动执行双账号越权验证并生成可视化 HTML 报告与截图。
  */
-import { test, expect, assertHttpOnlySessionAndCleanStorage } from './fixtures/auth-contexts'
+import { test, expect, assertHttpOnlySessionAndCleanStorage, sessionCookieFor } from './fixtures/auth-contexts'
 
 test.describe('三层 RBAC 隔离与会话安全自动化验收 (STD-SEC-05 / STD-QA-12)', () => {
   test('会话 Cookie 必须 HttpOnly 且严禁写入 localStorage', async ({ memberA }) => {
@@ -28,59 +29,76 @@ test.describe('三层 RBAC 隔离与会话安全自动化验收 (STD-SEC-05 / ST
     memberB
   }, testInfo) => {
     // 1. member_a 创建私有业务记录
+    const title = 'MemberA 私有验收 ' + testInfo.testId + '-' + testInfo.retry
     const createRes = await memberA.context.request.post('/api/items', {
-      data: { title: 'MemberA 私有越权验收记录' }
+      data: { title }
     })
     expect(createRes.status()).toBe(201)
     const created = (await createRes.json()) as { data?: { id?: string } }
     const itemId = created.data?.id
     expect(itemId, '创建接口未返回 data.id').toBeTruthy()
 
+    const resource = '/api/items/' + encodeURIComponent(String(itemId))
+    const ownerReads = async (expectedTitle: string) => {
+      const response = await memberA.context.request.get(resource)
+      expect(response.status()).toBe(200)
+      expect(await response.json()).toMatchObject({ data: { id: itemId, title: expectedTitle } })
+    }
+    await ownerReads(title)
+
     // 2. member_b 列表接口：禁止返回 member_a 的数据
     const listRes = await memberB.context.request.get('/api/items')
     expect(listRes.status()).toBe(200)
     const listBody = await listRes.json()
-    expect(JSON.stringify(listBody)).not.toContain(String(itemId))
+    // 按真实列表契约调整 data.items，精确比较 ID，避免短数字误中分页总数。
+    expect(Array.isArray(listBody.data.items)).toBe(true)
+    expect(listBody.data.items.map((item: { id: unknown }) => String(item.id))).not.toContain(String(itemId))
 
     // 3. member_b 详情接口：必须返回 404（防资源存在性探测）
-    const detailRes = await memberB.context.request.get(`/api/items/${itemId}`)
+    const detailRes = await memberB.context.request.get(resource)
     expect(detailRes.status()).toBe(404)
 
-    // 4. member_b 浏览器直接访问详情路由并留存截图证据进 HTML 报告
+    // 4. 先证明修改接口有效，再确认拒绝后的业务数据没有变化。
+    const updated = title + ' 已更新'
+    expect((await memberA.context.request.patch(resource, { data: { title: updated } })).ok()).toBe(true)
+    await ownerReads(updated)
+    const deniedEdit = await memberB.context.request.patch(resource, { data: { title: '他人修改' } })
+    expect(deniedEdit.status()).toBe(404)
+    await ownerReads(updated)
+    expect((await memberB.context.request.delete(resource)).status()).toBe(404)
+    await ownerReads(updated)
+
+    // 5. member_b 浏览器直接访问详情路由并留存截图证据进 HTML 报告
     await memberB.page.goto(`/items/${itemId}`)
-    await expect(memberB.page.getByText('MemberA 私有越权验收记录')).toHaveCount(0)
+    await expect(memberB.page.getByText(updated)).toHaveCount(0)
     await testInfo.attach('member-b-idor-blocked', {
       body: await memberB.page.screenshot({ fullPage: true }),
       contentType: 'image/png'
     })
+    // 删除也必须有正向对照，防止不存在的路由统一返回 404 导致假通过。
+    expect((await memberA.context.request.delete(resource)).ok()).toBe(true)
+    expect((await memberA.context.request.get(resource)).status()).toBe(404)
   })
 
   test('退出登录后 PostgreSQL 会话立即吊销，隔离重放旧 Cookie 必须 401', async ({
     browser,
     memberA
   }, testInfo) => {
-    // 1. 退出前先保存真实会话 Cookie 原始值（优先匹配 SESSION_COOKIE_NAME）
-    const cookieName = process.env.SESSION_COOKIE_NAME || 'app_sid'
-    const beforeCookies = await memberA.context.cookies()
-    const sessionCookie = beforeCookies.find(
-      (c) => c.name === cookieName || /sid|session/i.test(c.name)
-    )
-    expect(sessionCookie, '退出前应存在有效会话 Cookie').toBeDefined()
-    const savedCookieHeader = `${sessionCookie!.name}=${sessionCookie!.value}`
-
-    // 2. 执行退出登录，断言服务端吊销成功
+    // 1. 只接受配置的会话名。先确认同一份 Cookie 有效，再验证注销结果。
+    const sessionCookie = await sessionCookieFor(memberA.context)
+    const savedCookieHeader = sessionCookie.name + '=' + sessionCookie.value
+    const probe = async () => {
+      const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL })
+      try {
+        const me = await context.request.get('/api/auth/me', { headers: { Cookie: savedCookieHeader } })
+        return me.status()
+      } finally {
+        await context.close()
+      }
+    }
+    expect(await probe()).toBe(200)
     const logoutRes = await memberA.context.request.post('/api/auth/logout')
     expect(logoutRes.ok()).toBeTruthy()
-
-    // 3. 在全新隔离上下文中显式重放退出前的旧 Cookie，证明服务端 PostgreSQL Session 已吊销而非仅清除了浏览器 Cookie
-    const replayContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL })
-    try {
-      const replayMe = await replayContext.request.get('/api/auth/me', {
-        headers: { Cookie: savedCookieHeader }
-      })
-      expect(replayMe.status()).toBe(401)
-    } finally {
-      await replayContext.close()
-    }
+    expect(await probe()).toBe(401)
   })
 })

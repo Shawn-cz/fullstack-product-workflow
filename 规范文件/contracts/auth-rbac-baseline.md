@@ -1,6 +1,6 @@
 # 认证、会话与 RBAC 统一权限底座 (`auth-rbac-baseline.md`)
 
-版本：1.4.1｜对应规则：`STD-BIZ-03`、`STD-SEC-01`、`STD-SEC-04`、`STD-SEC-05`
+版本：1.4.2｜对应规则：`STD-BIZ-03`、`STD-SEC-01`、`STD-SEC-04`、`STD-SEC-05`
 
 ## 1. 为什么必须统一权限底座？
 零开发经验团队从 0 开发带登录的产品时，AI 若无明确安全基线，极易写出以下高危漏洞（直接触发 D0 严重缺陷）：
@@ -34,7 +34,7 @@
 
 ## 4. 配套 Playwright 自动化双上下文与越权负向测试样板（必做）
 
-每新增一个受保护资源接口，必须在 `tests/` 中包含至少 3 条带 `@req/@ac` 标签的负向用例，并在 S6 基于脚手架预置的 `tests/e2e/fixtures/auth-contexts.ts` 与 [starter/examples/rbac-isolation.spec.ts.example](../starter/examples/rbac-isolation.spec.ts.example) 实例化 `tests/e2e/rbac-isolation.spec.ts`（运行 `npm run test:e2e:fresh` 或 CI `Gate 3d` 自动用程序化双隔离浏览器上下文替代手工开双无痕窗口与 F12 检查）：
+每新增一个受保护资源接口，必须在 `tests/` 中包含至少 3 条带 `@req/@ac` 标签的负向用例，并在 S6 基于脚手架预置的 `tests/e2e/fixtures/auth-contexts.ts` 与 [starter/examples/rbac-isolation.spec.ts.example](../starter/examples/rbac-isolation.spec.ts.example) 实例化 `tests/e2e/rbac-isolation.spec.ts`（运行 `npm run test:e2e:fresh -- --require-tests` 或 CI `Gate 3d` 自动用程序化双隔离浏览器上下文替代手工开双无痕窗口与 F12 检查）：
 - **HttpOnly 会话红线**：校验登录 Cookie 的 `httpOnly === true`，且 `localStorage` 与 `document.cookie` 无凭据泄露；
 - **未登录访问**：`anonContext` 无 Cookie 请求 → 断言 `401 UNAUTHENTICATED`；
 - **角色越权访问**：`memberA` 调用仅限 `HANDLER`/`ADMIN` 的动作 → 断言 `403 FORBIDDEN` 且数据库记录与审计表均无变化；

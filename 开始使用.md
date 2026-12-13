@@ -1,8 +1,10 @@
 # 开始使用：软件产品设计与全栈交付工作流
 
-交付版本：1.4.1（生产凭据白名单、E2E 双库隔离与 CI 全单测闭环版）｜整理日期：2026-11-28｜形式：内置 Antigravity Skill（`.agents/skills/` + `AGENTS.md`）、S0–S8 最小可运行全栈脚手架（`starter/`）、双索引树（`INDEX_TREE.md` + `build-index-tree.mjs`）、前后端同构契约/RBAC/存储与任务基线（`contracts/`）、跨平台 Pre-commit/双向门禁与维护脚本（`ci/`）、S8 预编译生产容器/HTTPS/备份包（`deploy/`）及可跨工具使用的 Markdown 规范包。
+交付版本：1.4.2（测试数据隔离、权限验收与依赖锁）｜整理日期：2026-12-13｜形式：内置 Antigravity Skill（`.agents/skills/` + `AGENTS.md`）、S0–S8 最小可运行全栈脚手架（`starter/`）、双索引树（`INDEX_TREE.md` + `build-index-tree.mjs`）、前后端同构契约/RBAC/存储与任务基线（`contracts/`）、跨平台 Pre-commit/双向门禁与维护脚本（`ci/`）、S8 预编译生产容器/HTTPS/备份包（`deploy/`）及可跨工具使用的 Markdown 规范包。
 
-专为**零开发工作经验的全栈产品设计团队**打造，覆盖 Web、后端接口、移动 App（既有 App 修改对接 / 条件从 0 新建 App）及生产容器运维上线。当前含 **10 阶段、124 条有效规则、13 份独立模板、一键最小可运行脚手架（37 项映射 + `.gitignore`/`.dockerignore`/`.gitattributes` 共生成 40 文件）、50 组官方来源**及工单设计案例。
+专为**零开发工作经验的全栈产品设计团队**打造，覆盖 Web、后端接口、移动 App（既有 App 修改对接 / 条件从 0 新建 App）及生产容器运维上线。当前含 **10 阶段、124 条有效规则、13 份独立模板、一键最小可运行脚手架（38 项映射，含 `package-lock.json` + `.gitignore`/`.dockerignore`/`.gitattributes` 共生成 41 文件）、50 组官方来源**及工单设计案例。
+
+**第一次使用**，只需把下方模式 A 的话交给 AI，并说清楚要完成的业务任务。AI 负责安装与验证，汇报实际通过、跳过和未验证的内容。首次空项目没有业务用例时，可以开始设计。权限验收须等真实业务功能和对应测试就绪。
 
 ## 0. 本机前置环境准备（首次使用必装）
 
@@ -10,7 +12,7 @@
 
 | 工具 | 最低要求 | 用途 | 终端核验命令 |
 |---|---|---|---|
-| **Node.js (LTS)** | `>= 20.19`（推荐 **`22 LTS`**） | 运行脚手架、门禁脚本、前端 Vite 与后端 Hono | `node -v && npm -v` |
+| **Node.js (LTS)** | 22.14+（22 系列，CI 基准）或 24 LTS | 运行脚手架、门禁脚本、前端 Vite 与后端 Hono | `node -v && npm -v` |
 | **Git** | `2.30+` | 克隆模板、管理分支快照与 Pre-commit 钩子 | `git --version` |
 | **Docker Desktop** | 最新稳定版（需启动后台服务） | 运行 `npm run db:up` 本地 PostgreSQL 16 容器及 `deploy/` 生产镜像 | `docker --version && docker compose version` |
 
@@ -18,7 +20,7 @@
 
 ### 模式 A：从 GitHub 公开仓库通过 AI 一键启动（团队最推荐）
 成员在本地打开新建的空项目目录，直接把下面这段话发给 Antigravity 中的 AI：
-> 请从我们团队的 GitHub 标准仓库 `https://github.com/Shawn-cz/fullstack-product-workflow.git` 获取最新的工作流文件：将里面的 `.agents`、`AGENTS.md`、`.gitattributes`、`规范文件` 和 `开始使用.md` 复制到当前项目根目录（删除克隆带过来的 `.git` 文件夹并运行 `git init` 初始化当前业务仓库），然后立即激活 `fullstack-product-delivery` 技能。若是新建全栈项目，先运行 `node 规范文件/starter/init-project.mjs --target .` 初始化最小可运行全栈底座，复制 `.env.example` 为 `.env` 后执行 `npm install && npm run hooks:install`（首次运行 E2E 前再执行 `npx playwright install chromium`），协助我启动本次任务：
+> 请从我们团队的 GitHub 标准仓库 `https://github.com/Shawn-cz/fullstack-product-workflow.git` 获取团队已确认的版本，记录完整提交号。将其中的 `.agents`、`AGENTS.md`、`.gitattributes`、`规范文件` 和 `开始使用.md` 复制到当前空项目目录，保留原仓库，仅在新项目运行 `git init`，然后立即激活 `fullstack-product-delivery` 技能。若是新建全栈项目，先运行 `node 规范文件/starter/init-project.mjs --target .` 初始化最小可运行全栈底座，复制 `.env.example` 为 `.env` 后执行 `npm ci && npm run hooks:install`（首次运行 E2E 前再执行 `npx playwright install chromium`），协助我启动本次任务：
 > **[在这里写你要做的产品需求或功能]**
 
 ### 模式 B：本地压缩包解压或其他 AI 工具
@@ -57,19 +59,19 @@
 
 ## 4. 网页端/跨工具备用启动说明
 
-> 请使用《软件产品设计与全栈交付工作流 v1.4.1》协助我推进实际项目。
+> 请使用《软件产品设计与全栈交付工作流 v1.4.2》协助我推进实际项目。
 >
 > 本次任务：[填写要解决的问题或要开发/修改的功能]。
 > 需求性质：[团队负责人明确指令（直接登记 DEC 进 S2，免外部访谈） / 探索型需求]。
 > 产品类型：[Web / 既有 App 修改与接口对接 / 从 0 新建 App / 多端]。
 > 本轮交付终点：[设计 / 原型 / 可运行软件 / 已获授权范围内的生产发布]。
 >
-> 先读取 `规范文件/INDEX_TREE.md`、`规范文件/00_主流程.md` 与 `规范文件/04_AI项目执行说明.md`（已有项目首读 `PROJECT_INDEX_TREE.md`，已有工程/移动模式 A 可经 `.workflow-profile.json` 裁剪），按阶段只读取 `规范文件/templates/` 对应单文件模板。新建项目先运行 `git init` 与 `node 规范文件/starter/init-project.mjs --target .` 生成 40 文件最小可运行底座（含 `server/config/env.ts`、`safe-db-reset.mjs`、`run-migrate.mjs`、`init-app-user.sh`、`/api/auth/login|logout|me`、`.dockerignore`、`.gitattributes`），复制 `.env.example` 为 `.env` 后执行 `npm install && npm run hooks:install`（`npm run db:up` 已带 `--wait` 健康等待；首次 E2E 前运行 `npx playwright install chromium`）。
+> 先读取 `规范文件/INDEX_TREE.md`、`规范文件/00_主流程.md` 与 `规范文件/04_AI项目执行说明.md`（已有项目首读 `PROJECT_INDEX_TREE.md`，已有工程/移动模式 A 可经 `.workflow-profile.json` 裁剪），按阶段只读取 `规范文件/templates/` 对应单文件模板。新建项目先运行 `git init` 与 `node 规范文件/starter/init-project.mjs --target .` 生成 41 文件最小可运行底座（含 `server/config/env.ts`、`safe-db-reset.mjs`、`run-migrate.mjs`、`init-app-user.sh`、`/api/auth/login|logout|me`、`.dockerignore`、`.gitattributes`），复制 `.env.example` 为 `.env` 后执行 `npm ci && npm run hooks:install`（`npm run db:up` 已带 `--wait` 健康等待；首次 E2E 前运行 `npx playwright install chromium`）。
 >
-> 完整/功能路径执行 **“需求 `REQ` → 结构化 `AC` → 全覆盖 `@req/@ac` 先行测试（RED）→ 编码实现（GREEN）→ `npm run index:build` + `npm run gates` + Playwright 自动越权（Gate 3d）+ `npm run gates:lock` 锁定指纹”** 闭环（低风险文案/样式小变更按 `00_主流程` 裁剪并用 `--scope=minor`，Pre-commit 仅只读检查）；由你代管分支与 Git 快照；每次实现后结合 `npm run test:e2e:fresh` 截图报告输出 1–2 分钟业务黑盒验真步骤。触及 D0/D1 权限资金、数据迁移或 S8 生产发布时，提醒我执行 `npm run db:backup:prod` 并发起独立审计会话或团队负责人复核。
+> 完整/功能路径执行 **“需求 `REQ` → 结构化 `AC` → 全覆盖 `@req/@ac` 先行测试（RED）→ 编码实现（GREEN）→ `npm run index:build` + `npm run gates` + Playwright 自动越权（Gate 3d）+ `npm run gates:lock` 锁定指纹”** 闭环（低风险文案/样式小变更按 `00_主流程` 裁剪并用 `--scope=minor`，Pre-commit 仅只读检查）；由你代管分支与 Git 快照；涉及权限时结合 `npm run test:e2e:fresh -- --require-tests` 截图报告输出 1–2 分钟业务黑盒验真步骤。触及 D0/D1 权限资金、数据迁移或 S8 生产发布时，提醒我执行 `npm run db:backup:prod` 并发起独立审计会话或团队负责人复核。
 
 ## 5. 验证、维护与历史归档材料
 
 - [当前验证记录](规范文件/验证记录.md)｜[版本变更](规范文件/CHANGELOG.md)｜[体系结构](规范文件/ARCHITECTURE.md)｜[项目交接](规范文件/session_handoff.md)｜[v1.1.0 缺口整改报告](规范文件/审计报告_v1.1.md)。
-- **母版结构检查**与本地打包清单（`规范文件/文档检查结果.json` 与 `交付文件清单.json`，已加入 `.gitignore`）由 `node 规范文件/ci/maintain-workflow.mjs --check` / `--pack` 执行；生成的 40 文件底座隔离初始化、构建、真实 PostgreSQL 认证吊销与 Docker 镜像冒烟验证由母版仓库 [workflow-smoke.yml](.github/workflows/workflow-smoke.yml) 持续执行。
+- **母版结构检查**与本地打包清单（`规范文件/文档检查结果.json` 与 `交付文件清单.json`，已加入 `.gitignore`）由 `node 规范文件/ci/maintain-workflow.mjs --check` / `--pack` 执行；生成的 41 文件底座隔离初始化、构建、真实 PostgreSQL 认证吊销与 Docker 镜像冒烟验证由母版仓库 [workflow-smoke.yml](.github/workflows/workflow-smoke.yml) 持续执行。
 - 历史版本基线包（0.5–1.3.0）与旧审计报告仅随本地 ZIP 压缩包存放在 `历史归档_勿喂给AI/` 目录（已加入 `.gitignore`，不进入 Git 仓库）。

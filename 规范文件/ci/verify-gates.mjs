@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 软件产品设计与全栈交付工作流 v1.4.1 — CI 四道门禁、双向闭环与五重指纹校验脚本
+ * 软件产品设计与全栈交付工作流 v1.4.2 — CI 四道门禁、双向闭环与五重指纹校验脚本
  * 对应规则：STD-GOV-03（闭环）、STD-GOV-05（索引树）、STD-SEC-05（安全红线）、STD-QA-13（四道门禁）、STD-AUD-07（指纹锁定）
  *
  * 用法：
@@ -284,7 +284,7 @@ function runSelfCheck() {
       if (res.status !== 0) process.exit(res.status || 1)
     }
   }
-  console.log('✅ verify-gates.mjs v1.4.1 self-check passed (Node ' + process.version + ', POSIX sort + strict lock + Gate 1/2/4 ready).')
+  console.log('✅ verify-gates.mjs v1.4.2 self-check passed (Node ' + process.version + ', POSIX sort + strict lock + Gate 1/2/4 ready).')
 }
 
 function runGate1(profile, changeScope = 'standard') {
